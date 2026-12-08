@@ -1,6 +1,6 @@
 // Ficha del lote: datos, simulador de financiamiento, plano con cotas,
 // y la hoja imprimible (Guardar como PDF desde el diálogo de impresión).
-import { CONFIG, NOMBRE_ESTADO, enlaceWhatsApp, mensajeLote, formatoUSD, num } from './config.js';
+import { CONFIG, NOMBRE_ESTADO, enlaceWhatsApp, mensajeLote, formatoUSD, num, enSoles } from './config.js';
 import { centroide, marcoLote } from './geo.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -106,7 +106,9 @@ export function htmlFicha(l, { zona, etapa, puedeCalle }) {
     ? `<p class="precio-grande apagado">Precio por anunciar</p>`
     : l.estado === 'vendido'
       ? `<p class="precio-grande apagado">Lote vendido</p>`
-      : `<p class="precio-grande">Precio contado ${formatoUSD.format(l.precio)}</p><p class="precio-m2">${formatoUSD.format(Math.round(l.precio / l.area))}/m²</p>`;
+      : !l.precio
+        ? `<p class="precio-grande apagado">Precio a consultar</p>`
+        : `<p class="precio-grande">Precio contado ${formatoUSD.format(l.precio)}</p><p class="precio-m2">${[enSoles(l.precio), `${formatoUSD.format(Math.round(l.precio / l.area))}/m²`].filter(Boolean).join(' · ')}</p>`;
   const cta = !enVenta
     ? 'Quiero que me avisen'
     : l.estado === 'vendido'
@@ -139,10 +141,17 @@ export function htmlFicha(l, { zona, etapa, puedeCalle }) {
 }
 
 // Conecta el simulador: actualiza la cuota y el mensaje de WhatsApp.
-export function montarFinanciamiento(raiz, l) {
+// alUsar se llama una sola vez, la primera vez que la persona mueve el simulador.
+export function montarFinanciamiento(raiz, l, alUsar = () => {}) {
   const rango = raiz.querySelector('[data-f="inicial"]');
   if (!rango) return () => null;
   let plazo = CONFIG.financiamiento.plazoSugerido;
+  let usado = false;
+  const usar = () => {
+    if (usado) return;
+    usado = true;
+    alUsar();
+  };
   const pintar = () => {
     const inicial = Number(rango.value);
     const c = cuota(l.precio, inicial, plazo);
@@ -152,12 +161,14 @@ export function montarFinanciamiento(raiz, l) {
     wa.href = enlaceWhatsApp(mensajeLote(l, ` Me interesa financiar con ${formatoUSD.format(inicial)} de inicial en ${plazo} cuotas.`));
   };
   rango.addEventListener('input', pintar);
+  rango.addEventListener('change', usar);
   raiz.querySelector('.segmentado').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-plazo]');
     if (!b) return;
     plazo = Number(b.dataset.plazo);
     for (const x of raiz.querySelectorAll('[data-plazo]')) x.setAttribute('aria-checked', String(x === b));
     pintar();
+    usar();
   });
   pintar();
   return () => ({ inicial: Number(rango.value), plazo, cuota: cuota(l.precio, Number(rango.value), plazo) });
@@ -178,7 +189,7 @@ export function htmlImpresion(l, { zona, etapa, imagen, plan, url }) {
           <tr><th>${zona ? 'Zona' : 'Etapa'}</th><td>${esc(zona ? `${zona.nombre} · ${etapa.nombre}` : etapa.nombre)}</td></tr>
           <tr><th>Área referencial</th><td>${num.format(l.area)} m²</td></tr>
           <tr><th>Medidas</th><td>${num.format(l.frente)} × ${num.format(l.fondo)} m</td></tr>
-          ${l.precio && l.estado !== 'vendido' ? `<tr><th>Precio contado</th><td>${formatoUSD.format(l.precio)} (${formatoUSD.format(Math.round(l.precio / l.area))}/m²)</td></tr>` : ''}
+          ${l.precio && l.estado !== 'vendido' ? `<tr><th>Precio contado</th><td>${formatoUSD.format(l.precio)} (${[enSoles(l.precio), `${formatoUSD.format(Math.round(l.precio / l.area))}/m²`].filter(Boolean).join(' · ')})</td></tr>` : ''}
           ${plan ? `<tr><th>Financiamiento</th><td>${formatoUSD.format(plan.inicial)} inicial + ${plan.plazo} cuotas de ${formatoUSD.format(plan.cuota)}</td></tr>` : ''}
           <tr><th>Características</th><td>${etiquetasLote(l).join(' · ') || '—'}</td></tr>
         </table>

@@ -4,6 +4,7 @@
 import { CONFIG, ESTADOS, NOMBRE_ESTADO, formatoUSD, num, enlaceWhatsApp } from './config.js';
 import { htmlFicha, htmlImpresion, montarFinanciamiento, cuota } from './ficha.js';
 import { dentro, desplazar } from './geo.js';
+import { registrar } from './analitica.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -36,8 +37,20 @@ export function iniciarUI(datos, vista, { es3D }) {
   const conteo = (r) =>
     [r.disponible && `${r.disponible} disponibles`, r.separado && `${r.separado} separados`, r.vendido && `${r.vendido} vendidos`].filter(Boolean).join(' · ');
   const rango = (r) => (r.min ? `${formatoUSD.format(r.min)} – ${formatoUSD.format(r.max)}` : '');
-  const img = (src, alt, clase = '') =>
-    src ? `<img class="${clase}" src="${src}" alt="${esc(alt)}">` : `<div class="${clase} img-vacia" aria-hidden="true"></div>`;
+  // clave = 'zonas:Z1': si la miniatura aún se está generando, el hueco se completa al llegar
+  const img = (src, alt, clase = '', clave = '') =>
+    src
+      ? `<img class="${clase}" src="${src}" alt="${esc(alt)}">`
+      : `<div class="${clase} img-vacia" aria-hidden="true"${clave ? ` data-mini="${clave}" data-alt="${esc(alt)}"` : ''}></div>`;
+  vista.alMiniatura = (clave, src) => {
+    for (const hueco of document.querySelectorAll(`[data-mini="${clave}"]`)) {
+      const im = document.createElement('img');
+      im.className = hueco.className.replace('img-vacia', '').trim();
+      im.src = src;
+      im.alt = hueco.dataset.alt;
+      hueco.replaceWith(im);
+    }
+  };
   const listaNombres = (arr) => (arr.length < 2 ? arr.join('') : `${arr.slice(0, -1).join(', ')} y ${arr.at(-1)}`);
   const textoBanda = () => {
     const venta = etapasVenta.map((e) => e.id);
@@ -47,11 +60,26 @@ export function iniciarUI(datos, vista, { es3D }) {
     const consecutivas = prox.every((n, i) => i === 0 || n === prox[i - 1] + 1);
     return `${ventaTxt} · ${prox.length > 1 ? `Etapas ${consecutivas ? `${prox[0]} a ${prox.at(-1)}` : listaNombres(prox.map(String))}` : `Etapa ${prox[0]}`} próximamente`;
   };
-  const fecha = (iso, conHora = false) =>
-    new Date(iso).toLocaleString('es-PE', conHora ? { dateStyle: 'short', timeStyle: 'short' } : { dateStyle: 'short' });
+  // "2026-11-18" es un día de calendario: leído como fecha UTC, en Perú saldría el día anterior
+  const fecha = (iso, conHora = false) => {
+    if (!iso) return '';
+    const soloDia = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+    const opciones = conHora && !soloDia ? { dateStyle: 'short', timeStyle: 'short' } : { dateStyle: 'short' };
+    return new Date(iso).toLocaleString('es-PE', soloDia ? { ...opciones, timeZone: 'UTC' } : opciones);
+  };
+  const textoFechas = () => {
+    const f = datos.proyecto.fechas ?? {};
+    return [
+      f.geometria && `Geometría CAD ${fecha(f.geometria)}`,
+      f.catalogo && `Catálogo ${fecha(f.catalogo)}`,
+      datos.inventarioFallo ? 'Inventario no disponible' : f.inventario && `Inventario al ${fecha(f.inventario, true)}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  };
   const pieDatos = () => {
-    const f = datos.proyecto.fechas;
-    return `<p class="pie-datos">Geometría CAD ${fecha(f.geometria)} · Catálogo ${fecha(f.catalogo)} · Inventario consultado el ${fecha(f.inventario, true)}. Confirma la disponibilidad con un asesor.</p>
+    const t = textoFechas();
+    return `<p class="pie-datos">${t}${t.endsWith('.') ? '' : '.'} Confirma la disponibilidad con un asesor.</p>
       <div class="leyenda leyenda-panel">${ESTADOS.map((e) => `<span class="estado-${e}"><i></i>${NOMBRE_ESTADO[e]}</span>`).join('')}</div>`;
   };
   const vistasEn = (filtro) => datos.vistas.filter(filtro);
@@ -59,7 +87,7 @@ export function iniciarUI(datos, vista, { es3D }) {
     vs.length && es3D
       ? `<h3 class="sub-titulo">${esc(titulo)}</h3>
         <div class="galeria">${vs
-          .map((v) => `<button type="button" class="foto" data-vista="${v.id}">${img(mini.vistas[v.id], v.nombre)}<span>${esc(v.nombre)}</span></button>`)
+          .map((v) => `<button type="button" class="foto" data-vista="${v.id}">${img(mini.vistas[v.id], v.nombre, '', `vistas:${v.id}`)}<span>${esc(v.nombre)}</span></button>`)
           .join('')}</div>`
       : '';
 
@@ -101,7 +129,7 @@ export function iniciarUI(datos, vista, { es3D }) {
   function tarjetaZona(z) {
     const r = resumen(lotes.filter((l) => l.zona === z.id));
     return `<article class="tarjeta">
-      ${img(mini.zonas[z.id], `Vista de ${z.nombre}`, 'tarjeta-img alta')}
+      ${img(mini.zonas[z.id], `Vista de ${z.nombre}`, 'tarjeta-img alta', `zonas:${z.id}`)}
       <div class="tarjeta-txt">
         <h3>${esc(z.nombre)}</h3>
         <p class="tenue">Manzanas ${z.manzanas.join(' / ')}</p>
@@ -147,7 +175,7 @@ export function iniciarUI(datos, vista, { es3D }) {
       secVistas.innerHTML = `
         <button type="button" class="volver" data-ir="etapa:${e.id}">‹ ${esc(e.nombre)}</button>
         <div class="zona-cab">
-          ${img(mini.zonas[z.id], `Vista de ${z.nombre}`, 'zona-img')}
+          ${img(mini.zonas[z.id], `Vista de ${z.nombre}`, 'zona-img', `zonas:${z.id}`)}
           <div>
             <h2 class="titulo">${esc(z.nombre)}</h2>
             <p class="tenue">Manzanas ${z.manzanas.join(' / ')}</p>
@@ -197,6 +225,7 @@ export function iniciarUI(datos, vista, { es3D }) {
     if (estado.lote) cerrarFicha({ conservarHash: true });
     estado.nivel = nivel;
     marcarNivel();
+    if (nivel.tipo !== 'master') registrar(`ver_${nivel.tipo}`, { [nivel.tipo]: String(nivel.id) });
     vista.irA(nivel, { volar });
     setVistasCalle(nivel.tipo !== 'master');
     renderVistas();
@@ -242,10 +271,13 @@ export function iniciarUI(datos, vista, { es3D }) {
   const f = { estados: new Set(ESTADOS), zona: '', area: 0, precio: Infinity, ubic: new Set(), orden: 'codigo' };
   const areas = lotesVenta.map((l) => l.area);
   const precios = lotesVenta.filter((l) => l.precio).map((l) => l.precio);
-  const aMin = Math.floor(Math.min(...areas) / 10) * 10;
-  const aMax = Math.ceil(Math.max(...areas) / 10) * 10;
-  const pMin = Math.floor(Math.min(...precios) / 1000) * 1000;
-  const pMax = Math.ceil(Math.max(...precios) / 1000) * 1000;
+  // si no hay lotes con área o precio (p. ej. inventario vacío) el control se oculta
+  const aMin = areas.length ? Math.floor(Math.min(...areas) / 10) * 10 : 0;
+  const aMax = areas.length ? Math.ceil(Math.max(...areas) / 10) * 10 : 0;
+  const pMin = precios.length ? Math.floor(Math.min(...precios) / 1000) * 1000 : 0;
+  const pMax = precios.length ? Math.ceil(Math.max(...precios) / 1000) * 1000 : 0;
+  $('#f-area').closest('.campo').hidden = aMax <= aMin;
+  $('#f-precio').closest('.campo').hidden = pMax <= pMin;
   f.area = aMin;
   f.precio = pMax;
   const chips = $('#chips-estado');
@@ -395,7 +427,8 @@ export function iniciarUI(datos, vista, { es3D }) {
     if (volar) vista.enfocar(lote);
     const zona = lote.zona ? zonaDe(lote.zona) : null;
     secFicha.innerHTML = htmlFicha(lote, { zona, etapa: etapaDe(lote.etapa), puedeCalle: !!vista.verLoteDesdeCalle });
-    estado.plan = montarFinanciamiento(secFicha, lote);
+    estado.plan = montarFinanciamiento(secFicha, lote, () => registrar('simular_cuotas', { lote: lote.id, ...estado.plan() }));
+    registrar('ver_lote', { lote: lote.id, estado: lote.estado, precio: lote.precio ?? undefined, zona: lote.zona ?? undefined });
     secFicha.hidden = false;
     $('#sec-vistas').hidden = $('#sec-filtros').hidden = true;
     secFicha.scrollTop = 0;
@@ -415,7 +448,7 @@ export function iniciarUI(datos, vista, { es3D }) {
     if (!conservarHash) actualizarHash();
     for (const b of document.querySelectorAll('[data-lote][aria-current]')) b.removeAttribute('aria-current');
   }
-  secFicha.addEventListener('click', async (ev) => {
+  secFicha.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-accion]');
     if (!b || !estado.lote) return;
     const l = estado.lote;
@@ -423,21 +456,32 @@ export function iniciarUI(datos, vista, { es3D }) {
     if (accion === 'cerrar') cerrarFicha();
     else if (accion === 'calle') {
       vista.verLoteDesdeCalle(l);
-    } else if (accion === 'pdf') imprimir(l);
-    else if (accion === 'compartir') {
-      const url = location.href;
-      try {
-        if (navigator.share) await navigator.share({ title: `Lote ${l.id} · ${CONFIG.nombre}`, url });
-        else {
-          await navigator.clipboard.writeText(url);
-          aviso('Enlace del lote copiado');
-        }
-      } catch {
-        /* el usuario canceló */
-      }
+    } else if (accion === 'pdf') {
+      registrar('descargar_ficha', { lote: l.id });
+      imprimir(l);
+    } else if (accion === 'compartir') {
+      registrar('compartir_lote', { lote: l.id });
+      compartir(`Lote ${l.id} · ${CONFIG.nombre}`, location.href);
     }
   });
   vista.alSeleccionar = (lote) => (lote ? seleccionar(lote) : cerrarFicha());
+
+  async function compartir(titulo, url) {
+    if (navigator.share) {
+      try {
+        return await navigator.share({ title: titulo, url });
+      } catch (err) {
+        if (err?.name === 'AbortError') return; // la persona cerró el menú de compartir
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      aviso('Enlace del lote copiado');
+    } catch {
+      // sin HTTPS o sin permiso no hay portapapeles: se muestra el enlace para copiarlo a mano
+      prompt('Copia el enlace del lote:', url);
+    }
+  }
 
   function imprimir(l) {
     const hoja = $('#hoja-impresion');
@@ -506,7 +550,7 @@ export function iniciarUI(datos, vista, { es3D }) {
       return;
     }
     const r = resumen(lotes.filter((l) => l.zona === z.id));
-    tarjetaFlot.innerHTML = `${img(mini.zonas[z.id], `Vista de ${z.nombre}`, 'tz-img')}
+    tarjetaFlot.innerHTML = `${img(mini.zonas[z.id], `Vista de ${z.nombre}`, 'tz-img', `zonas:${z.id}`)}
       <div><strong>${esc(z.nombre)}</strong><p class="tenue">Manzanas ${z.manzanas.join(' / ')}</p>
       <p>${r.disponible} disponibles${r.desde ? ` · desde ${formatoUSD.format(r.desde)}` : ''}</p><p class="tenue">${rango(r)}</p>
       <button type="button" class="btn-pildora" data-ir="zona:${z.id}">Ver zona</button></div>`;
@@ -544,6 +588,7 @@ export function iniciarUI(datos, vista, { es3D }) {
     vista.entrarVista(v);
   }
   vista.alEntrarCalle = (nombre) => {
+    registrar('vista_calle', { vista: nombre });
     estado.calle = true;
     html.classList.add('en-calle');
     $('#calle-nombre').textContent = nombre;
@@ -641,8 +686,7 @@ export function iniciarUI(datos, vista, { es3D }) {
   });
 
   // ---------- información ----------
-  const fch = datos.proyecto.fechas;
-  $('#info-fechas').textContent = `Geometría CAD ${fecha(fch.geometria)} · Catálogo ${fecha(fch.catalogo)} · Inventario ${fecha(fch.inventario, true)}`;
+  $('#info-fechas').textContent = textoFechas();
   $('#btn-info').addEventListener('click', () => $('#dlg-info').showModal());
   $('#dlg-info').addEventListener('click', (ev) => {
     if (ev.target.closest('[data-accion="cerrar-info"]') || ev.target === ev.currentTarget) $('#dlg-info').close();
@@ -650,12 +694,12 @@ export function iniciarUI(datos, vista, { es3D }) {
 
   // ---------- aviso breve ----------
   let tAviso;
-  function aviso(texto) {
+  function aviso(texto, ms = 2200) {
     const a = $('#aviso');
     a.textContent = texto;
     a.hidden = false;
     clearTimeout(tAviso);
-    tAviso = setTimeout(() => (a.hidden = true), 2200);
+    tAviso = setTimeout(() => (a.hidden = true), ms);
   }
 
   // ---------- teclado ----------
@@ -671,7 +715,18 @@ export function iniciarUI(datos, vista, { es3D }) {
     else if (estado.lote) cerrarFicha();
   });
 
+  // ---------- contactos: cualquier enlace de WhatsApp o correo cuenta ----------
+  document.addEventListener('click', (ev) => {
+    const a = ev.target.closest?.('a[href]');
+    if (!a) return;
+    const origen = a.closest('#sec-ficha') ? 'ficha' : a.closest('#menu') ? 'menu' : a.closest('#panel') ? 'panel' : 'mapa';
+    const params = { origen, ...(estado.lote && origen === 'ficha' ? { lote: estado.lote.id, precio: estado.lote.precio ?? undefined } : {}) };
+    if (a.href.startsWith('https://wa.me/')) registrar('contacto_whatsapp', params);
+    else if (a.href.startsWith('mailto:')) registrar('contacto_correo', params);
+  });
+
   // ---------- arranque ----------
+  if (datos.inventarioFallo) setTimeout(() => aviso('No se pudo cargar la disponibilidad. Consulta con un asesor.', 6000), 800);
   pintarRangos();
   filtrar();
   marcarNivel();
@@ -684,6 +739,7 @@ export function iniciarUI(datos, vista, { es3D }) {
     else if (h.startsWith('etapa-') && etapaDe(Number(h.slice(6)))) irA({ tipo: 'etapa', id: Number(h.slice(6)) });
     else if (!h && estado.nivel.tipo !== 'master') irA({ tipo: 'master' });
   }
-  if (location.hash) setTimeout(abrirEnlace, es3D ? 2700 : 0);
+  // se abre cuando termina el vuelo de presentación (o la persona lo interrumpe), no tras un tiempo fijo
+  if (location.hash) Promise.resolve(vista.listo).then(abrirEnlace);
   addEventListener('hashchange', abrirEnlace);
 }

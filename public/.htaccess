@@ -7,10 +7,11 @@ AddType application/wasm .wasm
 AddType image/webp .webp
 AddType image/avif .avif
 AddType video/mp4 .mp4
+AddType "text/csv; charset=UTF-8" .csv
 
 # Compresión (reduce mucho el peso de three.js y del JSON)
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/css application/javascript text/javascript application/json image/svg+xml model/gltf+json
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript text/javascript application/json text/csv image/svg+xml model/gltf+json
 </IfModule>
 
 # Caché: los archivos de /assets llevan un hash en el nombre, así que pueden guardarse un año.
@@ -18,6 +19,8 @@ AddType video/mp4 .mp4
   ExpiresActive On
   ExpiresByType text/html "access plus 0 seconds"
   ExpiresByType application/json "access plus 5 minutes"
+  # el inventario (estado y precio) se pide siempre fresco
+  ExpiresByType text/csv "access plus 0 seconds"
   ExpiresByType application/javascript "access plus 1 year"
   ExpiresByType text/css "access plus 1 year"
   ExpiresByType font/woff2 "access plus 1 year"

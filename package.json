@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "vite build",
+    "build": "node scripts/validar.mjs && vite build",
     "preview": "vite preview --host",
-    "lotes": "node scripts/generar-lotes.mjs"
+    "lotes": "node scripts/generar-lotes.mjs",
+    "validar": "node scripts/validar.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

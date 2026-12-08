@@ -375,6 +375,24 @@ export function crearLotes(mundo, datos, alt) {
       modo = m;
       pintarTodo();
     },
+    // Dibuja una captura con los lotes "limpios" (sin filtro, hover ni selección) y lo deja
+    // todo como estaba: así una miniatura tomada mientras alguien usa el mapa sale igual.
+    capturaLimpia(modoCaptura, fn) {
+      const antes = { modo, filtro, hover, sel: selMalla.visible, hoverVisible: hoverMalla.visible };
+      modo = modoCaptura;
+      filtro = null;
+      hover = -1;
+      selMalla.visible = selRelleno.visible = hoverMalla.visible = false;
+      pintarTodo();
+      try {
+        return fn();
+      } finally {
+        ({ modo, filtro, hover } = antes);
+        selMalla.visible = selRelleno.visible = antes.sel;
+        hoverMalla.visible = antes.hoverVisible;
+        pintarTodo();
+      }
+    },
     setFiltro(ids) {
       filtro = ids;
       pintarTodo();

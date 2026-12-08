@@ -106,9 +106,13 @@ export async function crearVista3D(contenedor, datos, { insets, movil, progreso 
     b.type = 'button';
     if (e.estado === 'venta') {
       const disp = lotesEtapa(e.id).filter((l) => l.estado === 'disponible');
-      const desde = Math.min(...disp.map((l) => l.precio));
+      const precios = disp.map((l) => l.precio).filter(Boolean);
+      // sin lotes disponibles (etapa agotada o inventario sin cargar) no hay "desde"
+      const detalle = !disp.length
+        ? 'Consulta disponibilidad'
+        : `${disp.length} ${disp.length === 1 ? 'lote disponible' : 'lotes disponibles'}${precios.length ? ` · desde ${formatoUSD.format(Math.min(...precios))}` : ''}`;
       b.className = 'etq etq-etapa';
-      b.innerHTML = `<strong>${e.nombre} · En venta</strong><span>${disp.length} lotes disponibles · desde ${formatoUSD.format(desde)}</span>`;
+      b.innerHTML = `<strong>${e.nombre} · En venta</strong><span>${detalle}</span>`;
     } else {
       b.className = 'etq etq-etapa bloqueada';
       b.innerHTML = `<strong>${ICONO_CANDADO}${e.nombre}</strong><span>Próximamente</span>`;
@@ -377,18 +381,45 @@ export async function crearVista3D(contenedor, datos, { insets, movil, progreso 
   progreso('Preparando vistas…');
   await espera();
   mundo.redimensionar();
+  // Al cargar solo se dibujan las del primer nivel (master y etapas); zonas y vistas de calle
+  // se dibujan después del vuelo inicial, una por momento libre, y el panel las completa al llegar.
   const miniaturas = { etapas: {}, zonas: {}, vistas: {} };
   capaLotes.setModo('master');
   miniaturas.master = mundo.capturar(datos.etapas.flatMap((e) => e.poligono), { elevacion: 64, ancho: 520, alto: 340 });
   for (const e of datos.etapas) miniaturas.etapas[e.id] = mundo.capturar(e.poligono, { elevacion: 66, ancho: 420, alto: 280 });
-  capaLotes.setModo('estado');
-  for (const z of datos.zonas) miniaturas.zonas[z.id] = mundo.capturar(z.poligono, { elevacion: 68, ancho: 260, alto: 320 });
-  for (const vc of datos.vistas) {
-    const [x, z] = vc.pos;
-    miniaturas.vistas[vc.id] = mundo.capturar(null, { calle: { x, z, y: alt.altura(x, z), dx: vc.dir[0], dz: vc.dir[1] }, ancho: 320, alto: 200 });
-  }
-  capaLotes.setModo('master');
   vista.miniaturas = miniaturas;
+  const etapaVenta = datos.etapas.find((e) => e.estado === 'venta')?.id;
+  const pendientes = [
+    // primero las zonas (son pocas y salen en cuanto se entra a una etapa, zona o lote),
+    // luego las vistas de calle, empezando por las que el panel muestra en el master plan
+    ...datos.zonas.map((z) => () => {
+      miniaturas.zonas[z.id] = conosOcultos(() => mundo.capturar(z.poligono, { elevacion: 68, ancho: 260, alto: 320 }));
+      vista.alMiniatura?.(`zonas:${z.id}`, miniaturas.zonas[z.id]);
+    }),
+    ...[...datos.vistas].sort((a, b) => (b.etapa === null || b.etapa === etapaVenta) - (a.etapa === null || a.etapa === etapaVenta)).map((vc) => () => {
+      const [x, z] = vc.pos;
+      miniaturas.vistas[vc.id] = conosOcultos(() =>
+        mundo.capturar(null, { calle: { x, z, y: alt.altura(x, z), dx: vc.dir[0], dz: vc.dir[1] }, ancho: 320, alto: 200 }),
+      );
+      vista.alMiniatura?.(`vistas:${vc.id}`, miniaturas.vistas[vc.id]);
+    }),
+  ];
+  function conosOcultos(fn) {
+    const antes = conos.visible;
+    conos.visible = false;
+    try {
+      return capaLotes.capturaLimpia('estado', fn);
+    } finally {
+      conos.visible = antes;
+    }
+  }
+  const enReposo = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 120));
+  function siguienteMiniatura() {
+    const tarea = pendientes.shift();
+    if (!tarea) return;
+    tarea();
+    enReposo(siguienteMiniatura, { timeout: 1500 });
+  }
   vista.capturarLote = (lote) => {
     const m = capaLotes.marco(lote);
     const r = Math.max(lote.frente, lote.fondo) * 2 + 16;
@@ -401,13 +432,30 @@ export async function crearVista3D(contenedor, datos, { insets, movil, progreso 
     return img;
   };
 
-  // arranque: vuelo de presentación
+  // arranque: vuelo de presentación. vista.listo se cumple al terminar el vuelo, si la persona
+  // lo interrumpe, o a los 4 s (en una pestaña en segundo plano el vuelo no avanza).
   const todo = datos.etapas.flatMap((e) => e.poligono);
   const inicio = mundo.calcularEncuadre(todo, { elevacion: 56, azimut: 0.12 });
   mundo.camera.position.copy(inicio.pos).add(new THREE.Vector3(900, 1400, 2200));
   mundo.controls.target.copy(inicio.obj);
   mundo.iniciar();
   vista.irA({ tipo: 'master' }, { volar: false });
-  mundo.volarA(inicio.pos, inicio.obj, 2600);
+  vista.listo = new Promise((listo) => {
+    mundo.volarA(inicio.pos, inicio.obj, 2600, listo);
+    mundo.controls.addEventListener('start', listo);
+    setTimeout(listo, 4000);
+  });
+  vista.listo.then(() => enReposo(siguienteMiniatura, { timeout: 1500 }));
+
+  // Herramienta para el equipo: abre el sitio con ?captura-og y se descarga la imagen de 1200×630
+  // que WhatsApp y Facebook muestran al compartir el enlace. Va en public/img/og.jpg.
+  if (new URLSearchParams(location.search).has('captura-og')) {
+    vista.listo.then(() => {
+      const a = document.createElement('a');
+      a.href = capaLotes.capturaLimpia('master', () => mundo.capturar(todo, { elevacion: 50, azimut: 0.12, ancho: 1200, alto: 630 }));
+      a.download = 'og.jpg';
+      a.click();
+    });
+  }
   return vista;
 }

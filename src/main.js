@@ -3,6 +3,8 @@ import './estilos.css';
 import { CONFIG } from './config.js';
 import { crearVista2D } from './plano2d.js';
 import { iniciarUI } from './ui.js';
+import { parsearInventario, aplicarInventario, sinInventario } from './inventario.js';
+import { iniciarAnalitica } from './analitica.js';
 
 function soportaWebGL() {
   try {
@@ -30,7 +32,29 @@ function insets() {
   return { izq: 0, der, arriba, abajo: alto('#dock') + 36 };
 }
 
+// rutas relativas al sitio; las URL completas (p. ej. una hoja de Google publicada) se usan tal cual
+const ruta = (u) => (/^https?:\/\//.test(u) ? u : import.meta.env.BASE_URL + u);
+
+// Si el inventario no carga, el masterplan igual se muestra, con todo "a consultar".
+async function cargarInventario() {
+  try {
+    const r = await fetch(ruta(CONFIG.urlInventario), { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const inv = parsearInventario(await r.text());
+    // un hosting que responde una página de error con código 200 no es un inventario
+    if (!inv.filas.length) throw new Error(inv.errores.join('; ') || 'inventario vacío');
+    // un archivo del hosting trae la fecha en que se subió; si no, vale la hora de la consulta
+    const modificado = r.headers.get('last-modified');
+    inv.actualizado ??= modificado ? new Date(modificado).toISOString() : new Date().toISOString();
+    return inv;
+  } catch (err) {
+    console.error('No se pudo cargar el inventario', err);
+    return null;
+  }
+}
+
 async function iniciar() {
+  iniciarAnalitica();
   const carga = document.querySelector('#carga');
   const texto = carga.querySelector('p');
   const barra = carga.querySelector('.barra i');
@@ -43,12 +67,22 @@ async function iniciar() {
   const escenario = document.querySelector('#escenario');
   try {
     progreso(pasos[0]);
-    const [respuesta] = await Promise.all([
-      fetch(import.meta.env.BASE_URL + CONFIG.urlDatos, { cache: 'no-cache' }),
+    const [respuesta, inventario] = await Promise.all([
+      fetch(ruta(CONFIG.urlDatos), { cache: 'no-cache' }),
+      CONFIG.urlInventario ? cargarInventario() : null,
       document.fonts.load('600 32px "Geist Variable"').catch(() => {}),
     ]);
     if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
     const datos = await respuesta.json();
+    if (CONFIG.urlInventario) {
+      if (inventario) {
+        const avisos = aplicarInventario(datos, inventario);
+        if (avisos.length) console.warn(`Inventario: ${avisos.length} avisos (revísalos con npm run validar)\n` + avisos.slice(0, 20).join('\n'));
+      } else {
+        sinInventario(datos);
+        datos.inventarioFallo = true;
+      }
+    }
 
     const forzar2D = new URLSearchParams(location.search).has('2d');
     const es3D = !forzar2D && soportaWebGL();

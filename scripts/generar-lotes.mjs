@@ -1,4 +1,4 @@
-// Genera public/data/masterplan.json: un masterplan de EJEMPLO con 6 etapas.
+// Genera public/data/masterplan.json (geometría) e inventario.csv (estado y precio): un masterplan de EJEMPLO con 6 etapas.
 //
 //   npm run lotes
 //
@@ -366,7 +366,7 @@ const datos = {
     lema: 'Tierra nueva',
     ubicacion: 'La Joya, Arequipa',
     moneda: 'USD',
-    fechas: { geometria: '2026-11-18', catalogo: '2026-12-02', inventario: new Date().toISOString() },
+    fechas: { geometria: '2026-11-18', catalogo: '2026-12-02' },
     nota: 'Datos de EJEMPLO generados por scripts/generar-lotes.mjs',
   },
   limites: limites(todos),
@@ -382,11 +382,16 @@ const datos = {
   vistas,
 };
 
+// Dos archivos: la geometría (cambia poco) y el inventario (estado y precio, cambia a diario).
+// El inventario va en CSV con punto y coma para abrirlo y guardarlo directo desde Excel.
+const geometria = { ...datos, lotes: lotes.map(({ estado, precio, ...resto }) => resto) };
+const csv = ['id;estado;precio', ...lotes.filter((l) => l.estado !== 'proximamente').map((l) => `${l.id};${l.estado};${l.precio ?? ''}`)].join('\n');
 mkdirSync(new URL('../public/data/', import.meta.url), { recursive: true });
-writeFileSync(new URL('../public/data/masterplan.json', import.meta.url), JSON.stringify(datos));
+writeFileSync(new URL('../public/data/masterplan.json', import.meta.url), JSON.stringify(geometria));
+writeFileSync(new URL('../public/data/inventario.csv', import.meta.url), csv + '\n');
 const porEtapa = {};
 for (const l of lotes) porEtapa[l.etapa] = (porEtapa[l.etapa] ?? 0) + 1;
 const e1 = {};
 for (const l of lotes.filter((l) => l.etapa === 1)) e1[l.estado] = (e1[l.estado] ?? 0) + 1;
-console.log(`masterplan.json: ${lotes.length} lotes · ${manzanas.length} manzanas · ${vias.length} vías`);
+console.log(`masterplan.json + inventario.csv: ${lotes.length} lotes · ${manzanas.length} manzanas · ${vias.length} vías`);
 console.log('lotes por etapa', porEtapa, '· etapa 1', e1);

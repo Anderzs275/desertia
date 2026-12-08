@@ -292,8 +292,11 @@ export function crearEscena(canvas, datos, { insets = () => ({ izq: 0, der: 0, a
 
   // ---------- capturas para miniaturas (se dibujan desde el mismo canvas) ----------
   const camCaptura = new THREE.PerspectiveCamera(40, 1, 1, 40000);
+  // Las miniaturas siempre salen de día, aunque la persona esté viendo la noche.
   function capturar(puntos, { elevacion = 62, azimut = 0, ancho = 360, alto = 240, calle = null } = {}) {
     redimensionar();
+    const nocheAntes = noche;
+    if (nocheAntes) aplicarNoche(0);
     camCaptura.aspect = camera.aspect;
     let centroSombra;
     let dist;
@@ -325,6 +328,12 @@ export function crearEscena(canvas, datos, { insets = () => ({ izq: 0, der: 0, a
     const sh = alto * escala;
     lienzo.getContext('2d').drawImage(canvas, (cw - sw) / 2, (ch - sh) / 2, sw, sh, 0, 0, ancho, alto);
     tamActual = 0;
+    if (nocheAntes) aplicarNoche(nocheAntes);
+    // con el mapa ya en pantalla, la captura no debe asomarse ni un cuadro: se vuelve a dibujar la vista
+    if (corriendo) {
+      seguirSombra();
+      renderer.render(scene, camera);
+    }
     return lienzo.toDataURL('image/jpeg', 0.84);
   }
 
@@ -340,10 +349,20 @@ export function crearEscena(canvas, datos, { insets = () => ({ izq: 0, der: 0, a
     }
   }
 
+  // En reposo (nadie toca el mapa y no hay vuelos) se dibuja a 30 cuadros por segundo en vez de
+  // 60-120: los autos siguen andando y el celular no se calienta ni gasta batería de más.
   const alCuadro = [];
   let previo = performance.now();
+  let corriendo = false;
+  let activoHasta = 0;
+  const REPOSO_MS = 1000 / 30;
+  const despertar = () => (activoHasta = performance.now() + 2500);
+  controls.addEventListener('change', despertar);
+  for (const tipo of ['pointerdown', 'pointermove', 'wheel', 'touchstart']) canvas.addEventListener(tipo, despertar, { passive: true });
   function cuadro() {
     const ahora = performance.now();
+    const ocupado = vuelo || giro || Math.abs(noche - nocheObjetivo) > 0.001 || ahora < activoHasta;
+    if (!ocupado && ahora - previo < REPOSO_MS - 2) return;
     const dt = Math.min((ahora - previo) / 1000, 0.1);
     previo = ahora;
     redimensionar();
@@ -401,7 +420,12 @@ export function crearEscena(canvas, datos, { insets = () => ({ izq: 0, der: 0, a
     controls,
     centro,
     alCuadro,
-    iniciar: () => renderer.setAnimationLoop(cuadro),
+    iniciar: () => {
+      corriendo = true;
+      despertar();
+      renderer.setAnimationLoop(cuadro);
+    },
+    despertar,
     redimensionar,
     volarA,
     encuadrar,
