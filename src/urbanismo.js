@@ -472,5 +472,7 @@ export function crearUrbanismo(mundo, datos, alt, { movil }) {
     matVidrio.emissiveIntensity = t * 1.2;
   });
 
-  return { arboles: arboles.length, lamparas: nPost };
+  // postes y palmeras: la vista de calle los esquiva para no quedar con uno delante de la cara
+  const obstaculos = [...lamparas.map(([x, , z]) => [x, z]), ...palmeras];
+  return { arboles: arboles.length, lamparas: nPost, obstaculos };
 }

@@ -29,7 +29,7 @@ export async function crearVista3D(contenedor, datos, { insets, movil, progreso 
   mundo.scene.add(crearTerreno(datos, alt, { movil, ortofoto: CONFIG.ortofoto }));
   progreso('Trazando vías y plantando árboles…');
   await espera();
-  crearUrbanismo(mundo, datos, alt, { movil });
+  const { obstaculos } = crearUrbanismo(mundo, datos, alt, { movil });
   crearAutos(mundo, datos, alt, { movil });
   progreso('Colocando lotes…');
   await espera();
@@ -291,17 +291,53 @@ export async function crearVista3D(contenedor, datos, { insets, movil, progreso 
   };
 
   // ---------- vista de calle ----------
+  // Un poste o una palmera a pocos metros, justo delante, tapa media pantalla. ¿Esta posición
+  // mirando hacia (dx, dz) está despejada?
+  function despejada(x, z, dx, dz) {
+    const n = Math.hypot(dx, dz) || 1;
+    const ux = dx / n;
+    const uz = dz / n;
+    for (const [px, pz] of obstaculos) {
+      const rx = px - x;
+      const rz = pz - z;
+      if (Math.abs(rx) > 20 || Math.abs(rz) > 20) continue;
+      const adelante = rx * ux + rz * uz;
+      if (adelante < -1) continue; // detrás: no se ve al llegar
+      if (Math.hypot(rx, rz) < 3) return false;
+      // dentro del tercio central de la vista y a menos de 15 m
+      if (adelante > 0 && adelante < 15 && Math.abs(rx * uz - rz * ux) < 0.5 + adelante * 0.18) return false;
+    }
+    return true;
+  }
+  // Prueba corriéndose por el eje (ax, az) hasta `max` metros a cada lado; mira(x, z) da la dirección.
+  function posDespejada(x, z, ax, az, max, mira) {
+    for (let k = 0; k <= max; k += 1.5) {
+      for (const s of k ? [1, -1] : [1]) {
+        const px = x + ax * k * s;
+        const pz = z + az * k * s;
+        const [dx, dz] = mira(px, pz);
+        if (despejada(px, pz, dx, dz)) return [px, pz];
+      }
+    }
+    return [x, z];
+  }
+  // cámaras del mapa: se corren de costado (hacia la pista o la vereda) como mucho 4,5 m
+  const posVista = (vc) => {
+    const [dx, dz] = vc.dir;
+    const n = Math.hypot(dx, dz) || 1;
+    return posDespejada(vc.pos[0], vc.pos[1], -dz / n, dx / n, 4.5, () => vc.dir);
+  };
   vista.entrarVista = (vc) => {
-    const [x, z] = vc.pos;
+    const [x, z] = posVista(vc);
     conos.visible = false;
     mundo.entrarCalle(x, z, vc.dir[0], vc.dir[1], alt.altura(x, z), () => vista.alLlegarCalle());
     vista.alEntrarCalle(vc.nombre);
   };
   vista.verLoteDesdeCalle = (lote) => {
     const m = capaLotes.marco(lote);
-    // parado en la vereda de enfrente, mirando el lote en diagonal
-    const x = m.fx - m.ix * 9 + m.ux * 7;
-    const z = m.fz - m.iz * 9 + m.uz * 7;
+    // parado en la vereda de enfrente, mirando el lote en diagonal; si un poste tapa, se corre
+    // a lo largo de la calle
+    const [x, z] = posDespejada(m.fx - m.ix * 9 + m.ux * 7, m.fz - m.iz * 9 + m.uz * 7, m.ux, m.uz, 9, (px, pz) => [m.cx - px, m.cz - pz]);
     conos.visible = false;
     mundo.entrarCalle(x, z, m.cx - x, m.cz - z, alt.altura(x, z), () => vista.alLlegarCalle());
     vista.alEntrarCalle(`Lote ${lote.id}`);
@@ -397,7 +433,7 @@ export async function crearVista3D(contenedor, datos, { insets, movil, progreso 
       vista.alMiniatura?.(`zonas:${z.id}`, miniaturas.zonas[z.id]);
     }),
     ...[...datos.vistas].sort((a, b) => (b.etapa === null || b.etapa === etapaVenta) - (a.etapa === null || a.etapa === etapaVenta)).map((vc) => () => {
-      const [x, z] = vc.pos;
+      const [x, z] = posVista(vc);
       miniaturas.vistas[vc.id] = conosOcultos(() =>
         mundo.capturar(null, { calle: { x, z, y: alt.altura(x, z), dx: vc.dir[0], dz: vc.dir[1] }, ancho: 320, alto: 200 }),
       );
