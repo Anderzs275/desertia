@@ -1,0 +1,31 @@
+# Configuración para hosting compartido (Apache / LiteSpeed, cPanel)
+
+# Tipos de archivo que algunos hostings no conocen
+AddType model/gltf-binary .glb
+AddType model/gltf+json .gltf
+AddType application/wasm .wasm
+AddType image/webp .webp
+AddType image/avif .avif
+AddType video/mp4 .mp4
+
+# Compresión (reduce mucho el peso de three.js y del JSON)
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript text/javascript application/json image/svg+xml model/gltf+json
+</IfModule>
+
+# Caché: los archivos de /assets llevan un hash en el nombre, así que pueden guardarse un año.
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/html "access plus 0 seconds"
+  ExpiresByType application/json "access plus 5 minutes"
+  ExpiresByType application/javascript "access plus 1 year"
+  ExpiresByType text/css "access plus 1 year"
+  ExpiresByType font/woff2 "access plus 1 year"
+  ExpiresByType image/webp "access plus 1 month"
+  ExpiresByType model/gltf-binary "access plus 1 month"
+</IfModule>
+
+# Forzar HTTPS (descomenta cuando el dominio tenga SSL)
+# RewriteEngine On
+# RewriteCond %{HTTPS} off
+# RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
