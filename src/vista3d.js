@@ -81,7 +81,7 @@ export async function crearVista3D(contenedor, datos, { insets, movil, progreso 
         it.el.style.display = ver ? '' : 'none';
         it.mostrada = ver;
       }
-      if (ver) it.el.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+      if (ver) it.el.style.translate = `${((v.x + 1) / 2) * w}px ${((1 - v.y) / 2) * h}px`;
     }
   });
   const activarGrupo = (filtro) => {

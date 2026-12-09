@@ -157,17 +157,24 @@ html.volviendo .capa-mapa {
   transition: none;
 }
 
-/* etiquetas ancladas al 3D: JS pone transform; translate las centra */
+/* Etiquetas ancladas al 3D. JS pone la posición en pantalla en `translate`; `transform` las
+   ancla (--ax, --ay) y escala (--s) alrededor de ese punto. El orden importa: si la escala se
+   aplicara sobre la posición, la etiqueta se correría un % de su distancia a la esquina al hacer hover. */
 .etq {
   position: absolute;
   left: 0;
   top: 0;
   pointer-events: auto;
-  will-change: transform;
+  will-change: translate;
   white-space: nowrap;
+  --ax: -50%;
+  --ay: -50%;
+  --s: 1;
+  transform-origin: 0 0;
+  transform: scale(var(--s)) translate(var(--ax), var(--ay));
 }
 .etq-etapa {
-  translate: -50% -100%;
+  --ay: -100%;
   display: grid;
   gap: 1px;
   text-align: center;
@@ -177,7 +184,7 @@ html.volviendo .capa-mapa {
   color: var(--tinta);
   box-shadow: var(--borde-vidrio), var(--sombra-chica);
   backdrop-filter: blur(8px);
-  transition: background 0.18s, color 0.18s, scale 0.18s var(--curva);
+  transition: background 0.18s, color 0.18s, transform 0.18s var(--curva);
 }
 .etq-etapa strong {
   font-size: 16px;
@@ -200,13 +207,13 @@ html.volviendo .capa-mapa {
 .etq-etapa:hover {
   background: var(--tinta);
   color: var(--negro);
-  scale: 1.03;
+  --s: 1.03;
 }
 .etq-etapa:hover span {
   color: rgba(18, 18, 20, 0.65);
 }
 .etq-etapa:active {
-  scale: 0.98;
+  --s: 0.98;
 }
 .etq-etapa.bloqueada {
   padding: 6px 12px 7px;
@@ -228,13 +235,12 @@ html.volviendo .capa-mapa {
 .etq-etapa.bloqueada:hover {
   background: var(--vidrio-fuerte);
   color: var(--tinta);
-  scale: 1;
+  --s: 1;
 }
 .etq-etapa.bloqueada:hover span {
   color: var(--tinta-2);
 }
 .etq-zona {
-  translate: -50% -50%;
   padding: 7px 14px;
   border-radius: 10px;
   background: var(--vidrio-fuerte);
@@ -243,16 +249,16 @@ html.volviendo .capa-mapa {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: -0.005em;
-  transition: background 0.18s, color 0.18s, scale 0.18s var(--curva);
+  transition: background 0.18s, color 0.18s, transform 0.18s var(--curva);
 }
 .etq-zona:hover,
 .etq-zona:focus-visible {
   background: var(--tinta);
   color: var(--negro);
-  scale: 1.04;
+  --s: 1.04;
 }
 .etq-lote {
-  translate: -50% calc(-100% - 10px);
+  --ay: calc(-100% - 10px);
   pointer-events: none;
   padding: 5px 10px;
   border-radius: 8px;
