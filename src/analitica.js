@@ -8,7 +8,8 @@ const META = {
   contacto_whatsapp: 'Contact',
   contacto_correo: 'Contact',
   ver_lote: 'ViewContent',
-  descargar_ficha: 'Lead',
+  // el formulario es el único Lead: así los anuncios optimizan por personas que dejan sus datos
+  enviar_contacto: 'Lead',
 };
 
 function cargarScript(src) {

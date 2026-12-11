@@ -166,6 +166,7 @@
         <ul id="menu-etapas"></ul>
         <h3 class="sub-titulo">Contacto</h3>
         <ul>
+          <li><button type="button" data-accion="contacto">Quiero que me contacten</button></li>
           <li><a id="menu-whatsapp" target="_blank" rel="noopener">WhatsApp de ventas</a></li>
           <li><a id="menu-correo">Escríbenos un correo</a></li>
           <li><button type="button" data-accion="info">Cómo usar el masterplan</button></li>
@@ -185,6 +186,50 @@
       <p class="tenue" id="info-fechas"></p>
       <p class="tenue">Imágenes, viviendas, áreas y precios son referenciales. La disponibilidad se confirma con un asesor.</p>
       <button type="button" class="btn-pildora" data-accion="cerrar-info">Entendido</button>
+    </dialog>
+
+    <dialog id="dlg-contacto" class="dialogo dialogo-contacto" aria-labelledby="contacto-titulo">
+      <button type="button" class="btn-icono chico cerrar-dialogo" data-accion="cerrar-contacto" aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+      <div id="contacto-paso-form">
+        <h2 id="contacto-titulo" class="display">Quiero que me contacten</h2>
+        <p class="tenue">Déjanos tus datos y un asesor te escribe con precios, disponibilidad y financiamiento.</p>
+        <p id="contacto-sobre" class="contacto-sobre" hidden></p>
+        <form id="form-contacto" class="form-contacto">
+          <label class="campo">
+            <span>Nombre</span>
+            <input name="nombre" type="text" autocomplete="name" required maxlength="80" />
+          </label>
+          <label class="campo">
+            <span>Celular / WhatsApp</span>
+            <input name="telefono" type="tel" autocomplete="tel" inputmode="tel" required maxlength="20" placeholder="999 999 999" />
+          </label>
+          <label class="campo">
+            <span>Correo <small class="tenue">opcional</small></span>
+            <input name="correo" type="email" autocomplete="email" maxlength="120" />
+          </label>
+          <label class="campo">
+            <span>Mensaje <small class="tenue">opcional</small></span>
+            <textarea name="mensaje" rows="2" maxlength="500" placeholder="¿Qué te gustaría saber?"></textarea>
+          </label>
+          <label class="trampa" aria-hidden="true">Sitio web <input name="sitio_web" type="text" tabindex="-1" autocomplete="off" /></label>
+          <label class="check">
+            <input name="acepta" type="checkbox" required />
+            <span>Acepto que me contacten y el tratamiento de mis datos para fines comerciales (Ley 29733).</span>
+          </label>
+          <p id="contacto-error" class="contacto-error" role="alert" hidden>
+            No pudimos enviar tus datos. Inténtalo de nuevo o <a id="contacto-error-wa" target="_blank" rel="noopener">escríbenos por WhatsApp</a>.
+          </p>
+          <button type="submit" class="btn-cta">Enviar</button>
+        </form>
+      </div>
+      <div id="contacto-paso-gracias" class="contacto-gracias" role="status" hidden>
+        <h2 class="display">¡Listo, gracias!</h2>
+        <p>Recibimos tus datos. Un asesor te contactará pronto.</p>
+        <a id="contacto-wa" class="btn-linea" target="_blank" rel="noopener">¿Apurado? Escríbenos por WhatsApp</a>
+        <button type="button" class="btn-pildora" data-accion="cerrar-contacto">Seguir explorando</button>
+      </div>
     </dialog>
 
     <div id="carga" class="carga">

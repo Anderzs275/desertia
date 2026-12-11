@@ -5,6 +5,7 @@ import { CONFIG, ESTADOS, NOMBRE_ESTADO, formatoUSD, num, enlaceWhatsApp } from 
 import { htmlFicha, htmlImpresion, montarFinanciamiento, cuota } from './ficha.js';
 import { dentro, desplazar } from './geo.js';
 import { registrar } from './analitica.js';
+import { iniciarContactos } from './contactos.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -100,6 +101,7 @@ export function iniciarUI(datos, vista, { es3D }) {
   const conteoVenta = resumen(lotesVenta);
   $('#leyenda').innerHTML = ESTADOS.map((e) => `<span class="estado-${e}"><i></i>${NOMBRE_ESTADO[e]}</span>`).join('');
   for (const b of document.querySelectorAll('.solo-3d')) b.hidden = !es3D;
+  const abrirContacto = iniciarContactos();
 
   // ---------- panel: Vistas ----------
   const secVistas = $('#sec-vistas');
@@ -147,6 +149,7 @@ export function iniciarUI(datos, vista, { es3D }) {
         <p class="tenue">${esc(CONFIG.lema)} · ${esc(CONFIG.ubicacion)}</p>
         <p class="destacado">${esc(textoBanda())}</p>
         <div class="tarjetas">${datos.etapas.map(tarjetaEtapa).join('')}</div>
+        <button type="button" class="btn-cta" data-accion="contacto">Quiero que me contacten</button>
         ${galeria('Vistas destacadas', vistasEn((v) => v.etapa === null || v.etapa === etapasVenta[0]?.id).slice(0, 6))}
         ${pieDatos()}`;
     } else if (n.tipo === 'etapa') {
@@ -201,9 +204,10 @@ export function iniciarUI(datos, vista, { es3D }) {
     secVistas.scrollTop = 0;
   }
   secVistas.addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-ir],[data-lote],[data-vista]');
+    const b = ev.target.closest('[data-ir],[data-lote],[data-vista],[data-accion="contacto"]');
     if (!b) return;
-    if (b.dataset.ir) {
+    if (b.dataset.accion === 'contacto') abrirContacto({ origen: 'panel' });
+    else if (b.dataset.ir) {
       const [tipo, id] = b.dataset.ir.split(':');
       irA({ tipo, id: tipo === 'etapa' ? Number(id) : id });
     } else if (b.dataset.lote) seleccionar(porId.get(b.dataset.lote));
@@ -459,6 +463,9 @@ export function iniciarUI(datos, vista, { es3D }) {
     } else if (accion === 'pdf') {
       registrar('descargar_ficha', { lote: l.id });
       imprimir(l);
+    } else if (accion === 'contacto') {
+      const plan = l.precio && l.estado !== 'vendido' ? estado.plan?.() : null;
+      abrirContacto({ lote: l, plan, origen: 'ficha' });
     } else if (accion === 'compartir') {
       registrar('compartir_lote', { lote: l.id });
       compartir(`Lote ${l.id} · ${CONFIG.nombre}`, location.href);
@@ -682,6 +689,7 @@ export function iniciarUI(datos, vista, { es3D }) {
     if (b.dataset.ir === 'master') irA({ tipo: 'master' });
     else if (b.dataset.ir) irA({ tipo: 'etapa', id: Number(b.dataset.ir.split(':')[1]) });
     else if (b.dataset.accion === 'info') $('#dlg-info').showModal();
+    else if (b.dataset.accion === 'contacto') abrirContacto({ origen: 'menu' });
     else if (b.dataset.accion === 'cerrar-menu') abrirMenu(false);
   });
 
@@ -710,6 +718,7 @@ export function iniciarUI(datos, vista, { es3D }) {
       return;
     }
     if (ev.key !== 'Escape') return;
+    if (document.querySelector('dialog[open]')) return; // el diálogo se cierra solo con Esc
     if (!menu.hidden) abrirMenu(false);
     else if (estado.calle) salirCalle();
     else if (estado.lote) cerrarFicha();

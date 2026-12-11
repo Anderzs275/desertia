@@ -136,7 +136,8 @@ export function htmlFicha(l, { zona, etapa, puedeCalle }) {
       ${puedeCalle ? '<button type="button" class="btn-linea" data-accion="calle">Ver desde la calle</button>' : ''}
       <button type="button" class="btn-linea" data-accion="pdf">Descargar ficha (PDF)</button>
       <button type="button" class="btn-linea" data-accion="compartir">Compartir lote</button>
-      <a class="btn-cta" data-accion="whatsapp" target="_blank" rel="noopener" href="${enlaceWhatsApp(mensajeLote(l))}">${cta}</a>
+      <button type="button" class="btn-cta" data-accion="contacto">${enVenta && l.estado !== 'vendido' ? 'Quiero que me contacten' : 'Déjanos tus datos'}</button>
+      <a class="btn-linea btn-wa" data-accion="whatsapp" target="_blank" rel="noopener" href="${enlaceWhatsApp(mensajeLote(l))}">${cta}</a>
     </div>`;
 }
 

@@ -20,6 +20,12 @@ export const CONFIG = {
   // de Google publicada en la web. null = el estado y el precio vienen dentro de urlDatos.
   urlInventario: 'data/inventario.csv',
 
+  // Base de contactos: a dónde se envía el formulario "Quiero que me contacten".
+  // - Google Sheets: la URL /exec del Apps Script (ver scripts/contactos-google-sheets.gs).
+  // - Hosting con PHP: 'api/contactos.php' (viene en public/api/).
+  // null = modo demostración: los contactos solo se guardan en el navegador de quien prueba.
+  urlContactos: null,
+
   // Tipo de cambio para mostrar el precio en soles junto al de dólares (p. ej. 3.75).
   // null = solo dólares.
   tipoCambio: null,

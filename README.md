@@ -67,8 +67,10 @@ npm run build      # valida los datos y genera la carpeta dist/
 - `tipoCambio`: si lo pones (p. ej. `3.75`), la ficha muestra también el precio aproximado en soles.
 - `analitica`: `ga4` (`G-…`) y/o `metaPixel`. Con solo poner el identificador se mide:
   `ver_etapa`, `ver_zona`, `ver_lote`, `simular_cuotas`, `contacto_whatsapp`, `contacto_correo`,
-  `descargar_ficha`, `compartir_lote` y `vista_calle`. En Meta, WhatsApp y correo cuentan como
-  *Contact*, la ficha abierta como *ViewContent* y el PDF como *Lead*.
+  `abrir_contacto`, `enviar_contacto`, `descargar_ficha`, `compartir_lote` y `vista_calle`. En Meta,
+  WhatsApp y correo cuentan como *Contact*, la ficha abierta como *ViewContent* y el formulario
+  enviado como *Lead* (el único, para que las campañas optimicen por personas que dejan sus datos).
+- `urlContactos`: a dónde va el formulario *Quiero que me contacten* (ver **Base de contactos** abajo).
 
 - `nombre`, `lema`, `ubicacion`, `correo`.
 - `whatsapp`: número en formato internacional sin `+` (el de ejemplo es ficticio: **cámbialo**).
@@ -82,6 +84,28 @@ npm run build      # valida los datos y genera la carpeta dist/
   ```
 
   Las coordenadas son las del masterplan en metros, las mismas del CAD. Pon la imagen en `public/img/`.
+
+## Base de contactos (formulario *Quiero que me contacten*)
+
+El formulario se abre desde la ficha de cada lote, desde el panel del master plan y desde el menú.
+Pide nombre, celular, correo y mensaje (opcionales) y la aceptación del tratamiento de datos
+(Ley 29733). Con cada contacto se guarda también el **lote**, el **financiamiento simulado** y
+**de qué anuncio vino** (`utm_source`, `utm_campaign`…, `gclid`, `fbclid`), para saber qué campaña
+trae clientes. Tras enviar, se ofrece seguir por WhatsApp.
+
+Elige dónde se guardan, en `urlContactos` de `src/config.js`:
+
+- **Google Sheets (lo más simple):** sigue las instrucciones de `scripts/contactos-google-sheets.gs`.
+  Los contactos aparecen como filas en una hoja que el equipo de ventas puede compartir y filtrar,
+  con aviso opcional por correo.
+- **El mismo hosting (PHP):** `urlContactos: 'api/contactos.php'`. Guarda en SQLite dentro de
+  `api/datos/` (bloqueada a la web por `.htaccess`), limita los envíos por IP y puede avisar por
+  correo. Para bajar los contactos a Excel, pon una clave en `CLAVE_EXPORTAR` y abre
+  `https://tusitio.pe/api/contactos.php?exportar=TU_CLAVE`.
+- **Sin configurar (`null`):** modo demostración. El formulario funciona, pero los contactos solo
+  quedan en el navegador de quien prueba (`localStorage` → `contactos-demo`).
+
+En `npm run dev` el PHP no se ejecuta: pruébalo ya subido al hosting, o usa Google Sheets.
 
 ## Vista previa al compartir (WhatsApp, Facebook)
 
@@ -153,6 +177,7 @@ src/
   main.js        arranque: carga geometría e inventario, elige 3D o 2D
   inventario.js  lee el CSV/JSON del inventario y lo aplica a los lotes
   analitica.js   Google Analytics 4 y píxel de Meta (si están configurados)
+  contactos.js   formulario "Quiero que me contacten" y envío a la base de contactos
   ui.js          interfaz: niveles, panel, filtros, ficha, menú, enlaces
   ficha.js       ficha del lote, simulador, plano con cotas, hoja PDF
   vista3d.js     mundo 3D, etiquetas, cámaras, selección, miniaturas
@@ -164,6 +189,8 @@ src/
   geo.js         geometría 2D compartida
 scripts/generar-lotes.mjs   genera el masterplan y el inventario de ejemplo
 scripts/validar.mjs         revisa los datos antes de publicar
+scripts/contactos-google-sheets.gs  receptor de contactos para Google Sheets (Apps Script)
+public/api/contactos.php    receptor de contactos para hosting con PHP (SQLite)
 public/data/masterplan.json geometría
 public/data/inventario.csv  estado y precio
 ```
